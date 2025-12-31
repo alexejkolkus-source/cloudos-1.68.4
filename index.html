@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CloudOS — One UI 8 Animation</title>
+    <style>
+        :root {
+            --bg: #050812;
+            --glass: rgba(255, 255, 255, 0.15);
+            /* One UI používa veľmi fluidnú krivku, menej pružinovú ako iOS, viac "smooth" */
+            --oneui-curve: cubic-bezier(0.2, 0, 0, 1);
+            --blur: saturate(180%) blur(35px);
+            --accent: #007AFF;
+        }
+
+        body {
+            margin: 0; background: #000; height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            color: white; overflow: hidden;
+            -webkit-user-select: none; user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #phone {
+            width: 535px; height: 1033px; background: var(--bg); border-radius: 50px;
+            position: relative; overflow: hidden; border: 10px solid #1a1a1a;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        }
+
+        .notch {
+            position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+            width: 35px; height: 35px; background: #000; border-radius: 50%;
+            z-index: 100000; border: 1px solid #1a1a1a;
+        }
+
+        #boot-screen {
+            position: absolute; inset: 0; background: #000; z-index: 100000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: opacity 1.5s ease;
+        }
+        .boot-logo { font-size: 60px; font-weight: 200; letter-spacing: 7px; animation: pulse 2.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+        .layer { 
+            position: absolute; inset: 0; 
+            transition: transform 0.5s var(--oneui-curve), opacity 0.4s ease, filter 0.4s ease, border-radius 0.4s ease; 
+            will-change: transform, opacity, border-radius; 
+            transform-origin: center center;
+        }
+
+        .status-bar {
+            position: absolute; top: 0; width: 100%; height: 78px;
+            padding: 0 30px; display: flex; justify-content: space-between; 
+            align-items: center; box-sizing: border-box; z-index: 90000; pointer-events: none;
+            font-size: 14px;
+        }
+
+        #canvas-bg { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+
+        #lock-screen {
+            z-index: 80000; background: rgba(0,0,0,0.3); backdrop-filter: blur(20px);
+            display: flex; flex-direction: column; align-items: center; padding-top: 80px;
+        }
+
+        #home-screen { z-index: 10; padding: 60px 22px; display: flex; flex-direction: column; gap: 15px; transform-origin: center; }
+        
+        .app-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; }
+        .app-container { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+        
+        .icon { 
+            width: 75px; height: 75px; border-radius: 28px; /* One UI má trochu guľatejšie ikony */
+            display: flex; justify-content: center; align-items: center; font-size: 30px;
+            box-shadow: 0 8px 15px rgba(0,0,0,0.3);
+            position: relative; z-index: 3;
+        }
+        .icon-photos { background: linear-gradient(135deg, #ffcf00, #ff0055); }
+        .icon-msg { background: linear-gradient(135deg, #00f2fe, #4facfe); }
+        .icon-settings { background: linear-gradient(135deg, #8e9eab, #243b55); }
+        .icon-browser { background: linear-gradient(135deg, #11998e, #38ef7d); }
+
+        /* APP INSTANCE - Upravené pre One UI animáciu */
+        .app-instance {
+            position: absolute; 
+            z-index: 50000;
+            background: #0b1121;
+            overflow: hidden;
+            /* Transition nastavujeme dynamicky v JS, ale tu je základ */
+            transition: all 0.3s var(--oneui-curve);
+        }
+        
+        .app-content {
+            opacity: 0;
+            transition: opacity 0.3s ease 0.1s;
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            padding: 70px 25px; box-sizing: border-box;
+        }
+        .app-instance.active .app-content { opacity: 1; }
+
+        #control-center {
+            z-index: 70000; background: rgba(0, 0, 0, 0.4); backdrop-filter: var(--blur);
+            transform: translateY(-105%); padding: 60px 22px; display: flex; flex-direction: column; gap: 20px;
+        }
+        #control-center.open { transform: translateY(0); }
+
+        /* CENTERED GESTURE BAR SYSTEM */
+        .nav-bar-hitbox { 
+            position: absolute; 
+            bottom: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 60px; 
+            z-index: 99999; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center;  
+            padding-bottom: 15px; 
+        }
+        .nav-bar { width: 150px; height: 8px; background: white; border-radius: 13px; opacity: 0.5; }
+        .cc-hitbox { position: absolute; top: 0; right: 0; width: 140px; height: 40px; z-index: 99999; }
+    </style>
+</head>
+<body>
+
+    <div id="phone">
+        <div class="notch"></div>
+
+        <div id="boot-screen">
+            <div class="boot-logo">CloudOS</div>
+        </div>
+
+        <div class="status-bar">
+            <div id="status-time">12:00</div>
+            <div>📶 <span id="battery-level">100%</span> 🔋</div>
+        </div>
+
+        <canvas id="canvas-bg"></canvas>
+
+        <div id="lock-screen" class="layer">
+            <h1 id="lock-time-val" style="font-size:90px; font-weight:225; margin:0;">12:00</h1>
+            <p id="lock-date">              </p>
+            <div class="nav-bar-hitbox" id="lock-gesture"><div class="nav-bar"></div></div>
+        </div>
+
+        <div id="control-center" class="layer">
+            <div style="background:var(--glass); border-radius:50px; padding:20px;">
+                <p>Origin Parallel Control</p>
+                <div style="width:100%; height:4px; background:var(--accent); border-radius:2px;"></div>
+            </div>
+            <div class="nav-bar-hitbox" id="cc-close"><div class="nav-bar"></div></div>
+        </div>
+
+        <div id="home-screen" class="layer">
+            <div class="app-grid">
+                <div class="app-container" onclick="launch(this, 'Photos', '📸')">
+                    <div class="icon icon-photos">📸</div>
+                </div>
+                <div class="app-container" onclick="launch(this, 'Messages', '💬')">
+                    <div class="icon icon-msg">💬</div>
+                </div>
+                <div class="app-container" onclick="launch(this, 'Settings', '⚙️')">
+                    <div class="icon icon-settings">⚙️</div>
+                </div>
+                <div class="app-container" onclick="launch(this, 'Web', '🌐')">
+                    <div class="icon icon-browser">🌐</div>
+                </div>
+            </div>
+            <div class="nav-bar-hitbox" id="home-gesture"><div class="nav-bar"></div></div>
+        </div>
+
+        <div class="cc-hitbox" id="cc-trigger"></div>
+    </div>
+
+<script>
+    window.onload = () => setTimeout(() => {
+        document.getElementById('boot-screen').style.opacity = '0';
+        setTimeout(() => document.getElementById('boot-screen').remove(), 800);
+    }, 1500);
+
+    const phone = document.getElementById('phone');
+    const homeScreen = document.getElementById('home-screen');
+
+    function attachGesture(hitbox, element, onComplete) {
+        let startY = 0, isDragging = false;
+        const start = (y) => { startY = y; isDragging = true; element.style.transition = 'none'; };
+        const move = (y) => { 
+            if(!isDragging) return; 
+            let d = startY - y; 
+            // One UI efekt pri ťahaní: zmenšuje sa a zaobľuje
+            if(d > 0) {
+                let scale = 1 - (d / 2000);
+                let radius = (d / 10);
+                if(radius > 50) radius = 50;
+                element.style.transform = `translateY(0px) scale(${scale})`; 
+                element.style.borderRadius = `${radius}px`;
+            }
+        };
+        const end = (y) => { 
+            if(!isDragging) return; 
+            isDragging = false; 
+            element.style.transition = 'all 0.3s var(--oneui-curve)'; // Návrat One UI krivky
+            
+            if(startY - y > 100) {
+                onComplete(); // Trigger close animation
+            } else { 
+                // Reset ak gesto nebolo dokončené
+                element.style.transform = ''; 
+                element.style.borderRadius = '0px';
+            }
+        };
+
+        hitbox.addEventListener('mousedown', e => start(e.clientY));
+        window.addEventListener('mousemove', e => move(e.clientY));
+        window.addEventListener('mouseup', e => end(e.clientY));
+        hitbox.addEventListener('touchstart', e => start(e.touches[0].clientY));
+        window.addEventListener('touchmove', e => move(e.touches[0].clientY));
+        window.addEventListener('touchend', e => end(e.changedTouches[0].clientY));
+    }
+
+    function launch(el, name, icon) {
+        // 1. Získanie pozície ikonky
+        const rect = el.querySelector('.icon').getBoundingClientRect();
+        const phoneRect = phone.getBoundingClientRect();
+        
+        // Relatívne súradnice voči telefónu
+        const startTop = rect.top - phoneRect.top;
+        const startLeft = rect.left - phoneRect.left;
+        const startWidth = rect.width;
+        const startHeight = rect.height;
+
+        // 2. Vytvorenie aplikácie
+        const id = 'app-' + Date.now();
+        const app = document.createElement('div');
+        app.className = 'app-instance';
+        app.id = id;
+        
+        // Nastavenie počiatočného stavu (na mieste ikonky)
+        app.style.top = `${startTop}px`;
+        app.style.left = `${startLeft}px`;
+        app.style.width = `${startWidth}px`;
+        app.style.height = `${startHeight}px`;
+        app.style.borderRadius = '28px'; // Rovnaké ako ikona
+        
+        app.innerHTML = `
+            <div class="app-content">
+                <h1 style="font-weight:200">${icon} ${name}</h1>
+            </div>
+            <div class="nav-bar-hitbox"><div class="nav-bar"></div></div>
+        `;
+        phone.appendChild(app);
+
+        // 3. Spustenie animácie (One UI expansion)
+        requestAnimationFrame(() => {
+            // Animácia pozadia - One UI zatlačí pozadie dozadu
+            homeScreen.style.transform = 'scale(0.85)';
+            homeScreen.style.filter = 'brightness(0.5)';
+            homeScreen.style.opacity = '0'; // Zmizne ikona pod tým
+
+            app.classList.add('active');
+            
+            // Finálny stav (celá obrazovka)
+            app.style.top = '0';
+            app.style.left = '0';
+            app.style.width = '100%';
+            app.style.height = '100%';
+            app.style.borderRadius = '0px'; // Alebo 40px ak chceme rámiky displeja
+        });
+
+        // 4. Logika zatvárania (návrat do ikony)
+        attachGesture(app.querySelector('.nav-bar-hitbox'), app, () => {
+            app.classList.remove('active');
+            
+            // Návrat pozadia
+            homeScreen.style.transform = 'scale(1)';
+            homeScreen.style.filter = '';
+            homeScreen.style.opacity = '1';
+
+            // Návrat aplikácie do tvaru ikonky
+            app.style.top = `${startTop}px`;
+            app.style.left = `${startLeft}px`;
+            app.style.width = `${startWidth}px`;
+            app.style.height = `${startHeight}px`;
+            app.style.borderRadius = '28px';
+            app.querySelector('.app-content').style.opacity = '0'; // Skryť obsah pri zmenšovaní
+            
+            // Odstránenie z DOM po skončení animácie
+            setTimeout(() => app.remove(), 100);
+        });
+    }
+
+    attachGesture(document.getElementById('lock-gesture'), document.getElementById('lock-screen'), () => {
+        document.getElementById('lock-screen').style.transform = 'translateY(-100%)';
+    });
+
+    document.getElementById('cc-trigger').onclick = () => {
+        document.getElementById('control-center').classList.add('open');
+        document.getElementById('home-screen').style.transform = 'scale(0.95)';
+    };
+
+    attachGesture(document.getElementById('cc-close'), document.getElementById('control-center'), () => {
+        document.getElementById('control-center').classList.remove('open');
+        document.getElementById('home-screen').style.transform = '';
+    });
+
+    setInterval(() => {
+        const t = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false});
+        document.getElementById('status-time').innerText = t;
+        document.getElementById('lock-time-val').innerText = t;
+    }, 1000);
+
+    const canvas = document.getElementById('canvas-bg');
+    const ctx = canvas.getContext('2d');
+    canvas.width = 375; canvas.height = 812;
+    let parts = Array.from({length: 15}, () => ({ x: Math.random()*375, y: Math.random()*812, v: Math.random()*0.5 }));
+    function anim() {
+        ctx.clearRect(0,0,375,812); ctx.fillStyle = "rgba(255,255,255,0.15)";
+        parts.forEach(p => { 
+            p.y -= p.v; 
+            if(p.y < 0) p.y = 812; 
+            ctx.beginPath(); 
+            ctx.arc(p.x, p.y, 2, 0, Math.PI*2); // Väčšie bodky
+            ctx.fill(); 
+        });
+        requestAnimationFrame(anim);
+    }
+    anim();
+</script>
+</body>
+</html>
